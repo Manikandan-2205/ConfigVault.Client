@@ -1,0 +1,200 @@
+@using System.Text.Json
+@model ApiClientsIndexViewModel
+@{
+    ViewData["Title"] = "API Clients";
+}
+
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold tracking-tight text-brand-900">API Clients</h1>
+        <p class="mt-1 text-sm text-slate-500">Machine identities for backend apps &amp; websites. Secrets are salted-hashed and shown only once.</p>
+    </div>
+    <button type="button" class="cv-btn cv-btn-primary" data-modal-open="createClientDrawer">+ New API Client</button>
+</div>
+
+<div class="cv-card">
+    @if (Model.Clients.Count == 0)
+    {
+        <div class="cv-empty-state">
+            <div class="cv-empty-state-title">No API clients created yet</div>
+            <div class="cv-empty-state-desc">Create a machine identity so your applications can authenticate via JWT.</div>
+        </div>
+    }
+    else
+    {
+        <div class="cv-table-wrap">
+            <table class="cv-table cv-datatable" data-order-col="0" data-order-dir="asc">
+                <thead>
+                    <tr>
+                        <th>Client ID</th>
+                        <th>Name</th>
+                        <th>App / Env</th>
+                        <th>Auth</th>
+                        <th>Allowed IPs</th>
+                        <th>Expires</th>
+                        <th>Status</th>
+                        <th data-orderable="false">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in Model.Clients)
+                    {
+                        var editPayload = JsonSerializer.Serialize(new
+                        {
+                            id = c.ApiClientId,
+                            clientId = c.ClientId,
+                            name = c.Name,
+                            allowedIps = c.AllowedIps ?? "",
+                            certThumbprint = c.CertThumbprint ?? "",
+                            expiresAt = c.ExpiresAt?.ToString("yyyy-MM-dd") ?? "",
+                            isActive = c.IsActive
+                        });
+                        <tr>
+                            <td class="font-mono font-semibold text-brand-900">@c.ClientId</td>
+                            <td>@c.Name</td>
+                            <td><span class="font-mono text-xs">@c.ApplicationCode</span> / <span class="cv-badge cv-badge-neutral">@c.EnvironmentName</span></td>
+                            <td>
+                                <div class="flex flex-wrap gap-1">
+                                    @if (c.HasSecret) { <span class="cv-badge cv-badge-info">Secret</span> }
+                                    @if (!string.IsNullOrWhiteSpace(c.CertThumbprint)) { <span class="cv-badge cv-badge-brand">Cert</span> }
+                                </div>
+                            </td>
+                            <td class="font-mono text-xs text-slate-500">@(c.AllowedIps ?? "Any")</td>
+                            <td class="font-mono text-xs text-slate-500">@(c.ExpiresAt?.ToString("yyyy-MM-dd") ?? "Never")</td>
+                            <td><span class="cv-badge @(c.IsActive ? "cv-badge-success" : "cv-badge-danger")">@(c.IsActive ? "Active" : "Revoked")</span></td>
+                            <td>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button type="button" class="cv-btn cv-btn-sm cv-btn-secondary" data-modal-open="editClientDrawer" data-populate="@editPayload">Edit</button>
+                                    <form asp-action="RotateSecret" asp-route-id="@c.ApiClientId" method="post"
+                                          data-confirm="Rotate secret for @c.ClientId? The previous secret stops working immediately."
+                                          data-confirm-title="Rotate Client Secret"
+                                          data-confirm-action="Rotate Secret">
+                                        <button type="submit" class="cv-btn cv-btn-sm cv-btn-secondary">Rotate Secret</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div id="createClientDrawer" class="cv-drawer-backdrop" hidden>
+    <div class="cv-drawer" aria-labelledby="createClientDrawerTitle">
+        <div class="cv-drawer-header">
+            <h2 id="createClientDrawerTitle" class="cv-drawer-title">Create API Client</h2>
+            <button type="button" class="cv-drawer-close" data-modal-close aria-label="Close">&times;</button>
+        </div>
+        <form asp-action="Create" method="post" class="flex flex-1 flex-col overflow-hidden">
+            <div class="cv-drawer-body space-y-4">
+                <div>
+                    <label for="createClientId" class="cv-label">Client ID</label>
+                    <input id="createClientId" name="ClientId" class="cv-input font-mono" placeholder="e.g. billing-web-prod" maxlength="100" required />
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="createClientApp" class="cv-label">Application</label>
+                        <select id="createClientApp" name="ApplicationId" class="cv-select cv-select2" required>
+                            @foreach (var a in Model.Applications) { <option value="@a.ApplicationId">@a.Code</option> }
+                        </select>
+                    </div>
+                    <div>
+                        <label for="createClientEnv" class="cv-label">Environment</label>
+                        <select id="createClientEnv" name="EnvironmentId" class="cv-select cv-select2" required>
+                            @foreach (var e in Model.Environments) { <option value="@e.EnvironmentId">@e.Name</option> }
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label for="createClientName" class="cv-label">Friendly Name</label>
+                    <input id="createClientName" name="Name" class="cv-input" maxlength="200" required />
+                </div>
+                <div>
+                    <label for="createClientIps" class="cv-label">Allowed IPs / CIDRs (optional, comma-separated)</label>
+                    <input id="createClientIps" name="AllowedIps" class="cv-input font-mono" placeholder="10.10.1.5, 10.20.0.0/16" maxlength="500" />
+                </div>
+                <div>
+                    <label for="createClientCert" class="cv-label">Client Certificate Thumbprint (optional mTLS)</label>
+                    <input id="createClientCert" name="CertThumbprint" class="cv-input font-mono" maxlength="64" />
+                </div>
+                <div>
+                    <label for="createClientExpiry" class="cv-label">Expiry Date (optional, UTC)</label>
+                    <input id="createClientExpiry" name="ExpiresAt" type="date" class="cv-input" />
+                </div>
+                <label for="createClientGenSecret" class="flex items-center gap-2 text-sm text-slate-700">
+                    <input id="createClientGenSecret" type="checkbox" name="GenerateSecret" value="true" class="cv-checkbox" checked />
+                    <span>Generate 256-bit client secret</span>
+                </label>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="cv-btn cv-btn-primary">Create Client</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="editClientDrawer" class="cv-drawer-backdrop" hidden>
+    <div class="cv-drawer" aria-labelledby="editClientDrawerTitle">
+        <div class="cv-drawer-header">
+            <h2 id="editClientDrawerTitle" class="cv-drawer-title">Edit API Client</h2>
+            <button type="button" class="cv-drawer-close" data-modal-close aria-label="Close">&times;</button>
+        </div>
+        <form asp-action="Edit" method="post" class="flex flex-1 flex-col overflow-hidden">
+            <div class="cv-drawer-body space-y-4">
+                <input type="hidden" name="Id" data-field="id" />
+                <div>
+                    <label for="editClientId" class="cv-label">Client ID</label>
+                    <input id="editClientId" class="cv-input font-mono" data-field="clientId" disabled />
+                </div>
+                <div>
+                    <label for="editClientName" class="cv-label">Friendly Name</label>
+                    <input id="editClientName" name="Name" class="cv-input" data-field="name" maxlength="200" required />
+                </div>
+                <div>
+                    <label for="editClientIps" class="cv-label">Allowed IPs / CIDRs</label>
+                    <input id="editClientIps" name="AllowedIps" class="cv-input font-mono" data-field="allowedIps" maxlength="500" />
+                </div>
+                <div>
+                    <label for="editClientCert" class="cv-label">Client Certificate Thumbprint</label>
+                    <input id="editClientCert" name="CertThumbprint" class="cv-input font-mono" data-field="certThumbprint" maxlength="64" />
+                </div>
+                <div>
+                    <label for="editClientExpiry" class="cv-label">Expiry Date (UTC)</label>
+                    <input id="editClientExpiry" name="ExpiresAt" type="date" class="cv-input" data-field="expiresAt" />
+                </div>
+                <label for="editClientActive" class="flex items-center gap-2 text-sm text-slate-700">
+                    <input id="editClientActive" type="checkbox" name="IsActive" value="true" class="cv-checkbox" data-field="isActive" />
+                    <span>Client is active (uncheck to revoke immediately)</span>
+                </label>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="cv-btn cv-btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.OneTimeSecret))
+{
+    <div class="cv-drawer-backdrop">
+        <div class="cv-drawer" role="dialog" aria-modal="true" aria-labelledby="oneTimeSecretTitle">
+            <div class="cv-drawer-header">
+                <h2 id="oneTimeSecretTitle" class="cv-drawer-title">Copy Client Secret Now</h2>
+                <a asp-action="Index" class="cv-drawer-close" aria-label="Close">&times;</a>
+            </div>
+            <div class="cv-drawer-body">
+                <p class="text-xs text-slate-500">Client ID: <span class="font-mono font-semibold text-slate-900">@Model.OneTimeClientId</span></p>
+                <div id="oneTimeSecretBox" class="cv-secret-box">@Model.OneTimeSecret</div>
+                <div class="cv-alert cv-alert-warning mt-3">This secret is stored only as a salted hash and will NEVER be shown again.</div>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-copy-target="oneTimeSecretBox">Copy</button>
+                <a asp-action="Index" class="cv-btn cv-btn-primary">I Have Copied It</a>
+            </div>
+        </div>
+    </div>
+}

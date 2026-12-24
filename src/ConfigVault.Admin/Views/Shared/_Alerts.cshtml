@@ -1,0 +1,21 @@
+@if (TempData["Success"] is string ok && !string.IsNullOrWhiteSpace(ok))
+{
+    <div class="cv-alert cv-alert-success" role="status">
+        <span>@ok</span>
+        <button type="button" class="cursor-pointer font-bold leading-none opacity-70 hover:opacity-100" data-alert-close aria-label="Dismiss notification">&times;</button>
+    </div>
+}
+@if (TempData["Error"] is string err && !string.IsNullOrWhiteSpace(err))
+{
+    <div class="cv-alert cv-alert-error" role="alert">
+        <span>@err</span>
+        <button type="button" class="cursor-pointer font-bold leading-none opacity-70 hover:opacity-100" data-alert-close aria-label="Dismiss error">&times;</button>
+    </div>
+}
+@if (ViewData["Error"] is string verr && !string.IsNullOrWhiteSpace(verr))
+{
+    <div class="cv-alert cv-alert-error" role="alert">
+        <span>@verr</span>
+        <button type="button" class="cursor-pointer font-bold leading-none opacity-70 hover:opacity-100" data-alert-close aria-label="Dismiss error">&times;</button>
+    </div>
+}

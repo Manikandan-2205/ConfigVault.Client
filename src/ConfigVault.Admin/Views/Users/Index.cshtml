@@ -1,0 +1,256 @@
+@using System.Text.Json
+@model UsersIndexViewModel
+@{
+    ViewData["Title"] = "Users";
+}
+
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold tracking-tight text-brand-900">Users</h1>
+        <p class="mt-1 text-sm text-slate-500">Manage local password and Windows (AD) accounts, lockouts, passwords, MFA, and group membership.</p>
+    </div>
+    <button type="button" class="cv-btn cv-btn-primary" data-modal-open="createUserDrawer">+ New User</button>
+</div>
+
+<div class="cv-card">
+    @if (Model.Users.Count == 0)
+    {
+        <div class="cv-empty-state">
+            <div class="cv-empty-state-title">No users found</div>
+            <div class="cv-empty-state-desc">Create local or Windows AD user accounts to assign access.</div>
+        </div>
+    }
+    else
+    {
+        <div class="cv-table-wrap">
+            <table class="cv-table cv-datatable" data-order-col="0" data-order-dir="asc">
+                <thead>
+                    <tr>
+                        <th>Username</th>
+                        <th>Display Name</th>
+                        <th>Auth Mode</th>
+                        <th>MFA</th>
+                        <th>Groups</th>
+                        <th>Status</th>
+                        <th data-orderable="false">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Model.Users)
+                    {
+                        var isLocked = u.LockoutEndAt.HasValue && u.LockoutEndAt.Value > DateTime.UtcNow;
+                        var editPayload = JsonSerializer.Serialize(new
+                        {
+                            id = u.UserId,
+                            userName = u.UserName,
+                            displayName = u.DisplayName,
+                            email = u.Email ?? "",
+                            windowsSid = u.WindowsSid ?? "",
+                            isActive = u.IsActive,
+                            groupIds = u.Groups.Select(g => g.GroupId).ToArray()
+                        });
+                        var resetPwPayload = JsonSerializer.Serialize(new
+                        {
+                            id = u.UserId,
+                            userName = u.UserName
+                        });
+                        <tr>
+                            <td class="font-mono font-semibold text-brand-900">@u.UserName</td>
+                            <td>
+                                <div>@u.DisplayName</div>
+                                @if (!string.IsNullOrEmpty(u.Email)) { <div class="text-xs text-slate-500">@u.Email</div> }
+                            </td>
+                            <td><span class="cv-badge cv-badge-neutral">@(u.IsWindowsAccount ? "Windows AD" : "Local Password")</span></td>
+                            <td><span class="cv-badge @(u.MfaEnabled ? "cv-badge-success" : "cv-badge-warning")">@(u.MfaEnabled ? "Enabled" : "Off")</span></td>
+                            <td>
+                                <div class="flex flex-wrap gap-1">
+                                    @foreach (var g in u.Groups)
+                                    {
+                                        <span class="cv-badge @(g.IsSystemAdmin ? "cv-badge-brand" : "cv-badge-neutral")">@g.Name</span>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                @if (isLocked) { <span class="cv-badge cv-badge-danger">Locked</span> }
+                                else if (!u.IsActive) { <span class="cv-badge cv-badge-danger">Disabled</span> }
+                                else { <span class="cv-badge cv-badge-success">Active</span> }
+                            </td>
+                            <td>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <button type="button" class="cv-btn cv-btn-sm cv-btn-secondary" data-modal-open="editUserDrawer" data-populate="@editPayload">Edit</button>
+                                    <button type="button" class="cv-btn cv-btn-sm cv-btn-secondary" data-modal-open="resetPwDrawer" data-populate="@resetPwPayload">Reset Password</button>
+                                    @if (isLocked)
+                                    {
+                                        <form asp-action="Unlock" asp-route-id="@u.UserId" method="post">
+                                            <button type="submit" class="cv-btn cv-btn-sm cv-btn-secondary">Unlock</button>
+                                        </form>
+                                    }
+                                    @if (u.MfaEnabled)
+                                    {
+                                        <form asp-action="ResetMfa" asp-route-id="@u.UserId" method="post"
+                                              data-confirm="Reset MFA for @u.UserName? They will need to re-enroll."
+                                              data-confirm-title="Reset User MFA"
+                                              data-confirm-action="Reset MFA">
+                                            <button type="submit" class="cv-btn cv-btn-sm cv-btn-secondary">Reset MFA</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<!-- Create User Drawer -->
+<div id="createUserDrawer" class="cv-drawer-backdrop" hidden>
+    <div class="cv-drawer" aria-labelledby="createUserDrawerTitle">
+        <div class="cv-drawer-header">
+            <h2 id="createUserDrawerTitle" class="cv-drawer-title">Create User</h2>
+            <button type="button" class="cv-drawer-close" data-modal-close aria-label="Close">&times;</button>
+        </div>
+        <form asp-action="Create" method="post" class="flex flex-1 flex-col overflow-hidden">
+            <div class="cv-drawer-body space-y-4">
+                <div>
+                    <label for="createUserName" class="cv-label">Username</label>
+                    <input id="createUserName" name="UserName" class="cv-input" maxlength="100" required />
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="createUserDisplayName" class="cv-label">Display Name</label>
+                        <input id="createUserDisplayName" name="DisplayName" class="cv-input" maxlength="200" required />
+                    </div>
+                    <div>
+                        <label for="createUserEmail" class="cv-label">Email</label>
+                        <input id="createUserEmail" name="Email" type="email" class="cv-input" maxlength="200" />
+                    </div>
+                </div>
+                <div>
+                    <label for="createUserPassword" class="cv-label">Initial Password (12+ chars, upper/lower/digit/symbol; leave blank for Windows-only)</label>
+                    <div class="cv-password-wrap">
+                        <input id="createUserPassword" name="Password" type="password" class="cv-input" autocomplete="new-password" />
+                        <button type="button" class="cv-password-toggle" data-password-toggle="createUserPassword" aria-pressed="false" aria-label="Show password">
+                            <svg data-eye-show class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                            <svg data-eye-hide class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <label for="createUserSid" class="cv-label">Windows SID (optional, for desktop AD login)</label>
+                    <input id="createUserSid" name="WindowsSid" class="cv-input font-mono" placeholder="S-1-5-21-..." maxlength="184" />
+                </div>
+                <fieldset>
+                    <legend class="cv-label">Groups</legend>
+                    <div class="flex flex-wrap gap-3 rounded-lg border border-line bg-surface-muted p-3">
+                        @foreach (var g in Model.Groups)
+                        {
+                            <label class="flex items-center gap-2 text-sm text-slate-700">
+                                <input type="checkbox" name="GroupIds" value="@g.GroupId" class="cv-checkbox" />
+                                <span>@g.Name</span>
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="cv-btn cv-btn-primary">Create User</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit User Drawer -->
+<div id="editUserDrawer" class="cv-drawer-backdrop" hidden>
+    <div class="cv-drawer" aria-labelledby="editUserDrawerTitle">
+        <div class="cv-drawer-header">
+            <h2 id="editUserDrawerTitle" class="cv-drawer-title">Edit User</h2>
+            <button type="button" class="cv-drawer-close" data-modal-close aria-label="Close">&times;</button>
+        </div>
+        <form asp-action="Edit" method="post" class="flex flex-1 flex-col overflow-hidden">
+            <div class="cv-drawer-body space-y-4">
+                <input type="hidden" name="Id" data-field="id" />
+                <div>
+                    <label for="editUserName" class="cv-label">Username</label>
+                    <input id="editUserName" class="cv-input" data-field="userName" disabled />
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="editUserDisplayName" class="cv-label">Display Name</label>
+                        <input id="editUserDisplayName" name="DisplayName" class="cv-input" data-field="displayName" maxlength="200" required />
+                    </div>
+                    <div>
+                        <label for="editUserEmail" class="cv-label">Email</label>
+                        <input id="editUserEmail" name="Email" type="email" class="cv-input" data-field="email" maxlength="200" />
+                    </div>
+                </div>
+                <div>
+                    <label for="editUserSid" class="cv-label">Windows SID</label>
+                    <input id="editUserSid" name="WindowsSid" class="cv-input font-mono" data-field="windowsSid" maxlength="184" />
+                </div>
+                <fieldset>
+                    <legend class="cv-label">Groups</legend>
+                    <div class="flex flex-wrap gap-3 rounded-lg border border-line bg-surface-muted p-3">
+                        @foreach (var g in Model.Groups)
+                        {
+                            <label class="flex items-center gap-2 text-sm text-slate-700">
+                                <input type="checkbox" name="GroupIds" value="@g.GroupId" class="cv-checkbox" data-field="groupIds" />
+                                <span>@g.Name</span>
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+                <label for="editUserActive" class="flex items-center gap-2 text-sm text-slate-700">
+                    <input id="editUserActive" type="checkbox" name="IsActive" value="true" class="cv-checkbox" data-field="isActive" />
+                    <span>Account is active</span>
+                </label>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="cv-btn cv-btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Reset Password Drawer -->
+<div id="resetPwDrawer" class="cv-drawer-backdrop" hidden>
+    <div class="cv-drawer" aria-labelledby="resetPwDrawerTitle">
+        <div class="cv-drawer-header">
+            <h2 id="resetPwDrawerTitle" class="cv-drawer-title">Reset Password</h2>
+            <button type="button" class="cv-drawer-close" data-modal-close aria-label="Close">&times;</button>
+        </div>
+        <form asp-action="ResetPassword" method="post" class="flex flex-1 flex-col overflow-hidden">
+            <div class="cv-drawer-body space-y-4">
+                <input type="hidden" name="Id" data-field="id" />
+                <p class="text-sm text-slate-600">Reset password for <span class="font-mono font-semibold text-brand-900" data-field="userName"></span>. This also clears any account lockout.</p>
+                <div>
+                    <label for="resetNewPassword" class="cv-label">New Password (12+ chars, upper/lower/digit/symbol)</label>
+                    <div class="cv-password-wrap">
+                        <input id="resetNewPassword" name="NewPassword" type="password" class="cv-input" autocomplete="new-password" required />
+                        <button type="button" class="cv-password-toggle" data-password-toggle="resetNewPassword" aria-pressed="false" aria-label="Show password">
+                            <svg data-eye-show class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                            <svg data-eye-hide class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="cv-btn cv-btn-danger">Reset Password</button>
+            </div>
+        </form>
+    </div>
+</div>

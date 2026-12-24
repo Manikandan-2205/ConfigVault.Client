@@ -1,0 +1,18 @@
+@model MfaVerifyViewModel
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "MFA Verification";
+}
+<form asp-controller="Account" asp-action="MfaVerify" method="post" class="space-y-4">
+    <p class="text-sm text-slate-600">Enter the 6-digit verification code from your authenticator app.</p>
+    <div>
+        <label asp-for="Code" class="cv-label"></label>
+        <input asp-for="Code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+               placeholder="123456" autocomplete="one-time-code" class="cv-input font-mono text-center text-lg tracking-widest" autofocus />
+        <span asp-validation-for="Code" class="cv-field-error"></span>
+    </div>
+    <button type="submit" class="cv-btn cv-btn-primary w-full py-2.5">Verify &amp; Sign In</button>
+    <div class="text-center">
+        <a asp-controller="Account" asp-action="Login" class="text-xs font-medium text-brand-600 hover:underline">Back to password sign in</a>
+    </div>
+</form>

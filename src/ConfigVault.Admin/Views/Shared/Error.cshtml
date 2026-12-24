@@ -1,0 +1,14 @@
+@model ErrorViewModel
+@{
+    Layout = "_Layout";
+    ViewData["Title"] = "Error";
+}
+<div class="cv-card py-12 text-center">
+    <h1 class="text-xl font-bold text-brand-900">Something went wrong</h1>
+    <p class="mt-2 text-slate-500">An unexpected error occurred while processing your request. The details have been logged.</p>
+    @if (!string.IsNullOrWhiteSpace(Model.TraceId))
+    {
+        <p class="mt-3 text-xs text-slate-500">Trace ID: <span class="font-mono font-semibold text-slate-700">@Model.TraceId</span></p>
+    }
+    <a asp-controller="Home" asp-action="Index" class="cv-btn cv-btn-primary mt-5">Return to Dashboard</a>
+</div>

@@ -1,0 +1,103 @@
+@model ProfileIndexViewModel
+@{
+    ViewData["Title"] = "My Profile & MFA";
+}
+
+<div class="mb-6">
+    <h1 class="text-2xl font-bold tracking-tight text-brand-900">My Profile &amp; Security</h1>
+    <p class="mt-1 text-sm text-slate-500">Manage your password and TOTP two-factor authentication.</p>
+</div>
+
+@if (Model.Profile is not null)
+{
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div class="cv-card space-y-3">
+            <h2 class="cv-card-title">Account Summary</h2>
+            <dl class="space-y-2 text-sm">
+                <div class="flex justify-between border-b border-line pb-2"><dt class="text-slate-500">Username</dt><dd class="font-mono font-semibold">@Model.Profile.UserName</dd></div>
+                <div class="flex justify-between border-b border-line pb-2"><dt class="text-slate-500">Display Name</dt><dd>@Model.Profile.DisplayName</dd></div>
+                <div class="flex justify-between border-b border-line pb-2"><dt class="text-slate-500">Auth Mode</dt><dd>@(Model.Profile.IsWindowsAccount ? "Windows (AD)" : "Local Password")</dd></div>
+                <div class="flex justify-between pb-1"><dt class="text-slate-500">MFA</dt><dd><span class="cv-badge @(Model.Profile.MfaEnabled ? "cv-badge-success" : "cv-badge-warning")">@(Model.Profile.MfaEnabled ? "Enabled" : "Not Enabled")</span></dd></div>
+            </dl>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+                @foreach (var g in Model.Profile.Groups)
+                {
+                    <span class="cv-badge cv-badge-brand">@g</span>
+                }
+            </div>
+
+            <div class="border-t border-line pt-4">
+                <h2 class="cv-card-title mb-2">Two-Factor Authentication (TOTP)</h2>
+                @if (!Model.Profile.MfaEnabled)
+                {
+                    @if (Model.MfaSetup is null)
+                    {
+                        <form asp-action="StartMfa" method="post">
+                            <button type="submit" class="cv-btn cv-btn-primary">Enable MFA</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <p class="text-xs text-slate-600">Add this Base32 key to Microsoft Authenticator, Google Authenticator, or Authy:</p>
+                        <div id="mfaKey" class="cv-secret-box">@Model.MfaSetup.ManualEntryKey</div>
+                        <button type="button" class="cv-btn cv-btn-sm cv-btn-secondary mb-3" data-copy-target="mfaKey">Copy Key</button>
+                        <p class="mb-3 break-all font-mono text-[11px] text-slate-500">@Model.MfaSetup.OtpAuthUri</p>
+                        <form asp-action="ConfirmMfa" method="post" class="space-y-3">
+                            <div>
+                                <label for="mfaConfirmCode" class="cv-label">6-Digit Verification Code</label>
+                                <input id="mfaConfirmCode" name="Code" class="cv-input font-mono" maxlength="6" pattern="[0-9]{6}" placeholder="123456" autocomplete="one-time-code" required />
+                            </div>
+                            <button type="submit" class="cv-btn cv-btn-primary">Confirm &amp; Enable MFA</button>
+                        </form>
+                    }
+                }
+                else
+                {
+                    <div class="cv-alert cv-alert-success">
+                        MFA is active on your account. Contact a System Administrator if you ever need an MFA reset.
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (!Model.Profile.IsWindowsAccount)
+        {
+            <div class="cv-card">
+                <h2 class="cv-card-title mb-4">Change Password</h2>
+                <form asp-action="ChangePassword" method="post" class="space-y-3.5">
+                    <div>
+                        <label for="currentPasswordInput" class="cv-label">Current Password</label>
+                        <div class="cv-password-wrap">
+                            <input id="currentPasswordInput" name="CurrentPassword" type="password" class="cv-input" autocomplete="current-password" required />
+                            <button type="button" class="cv-password-toggle" data-password-toggle="currentPasswordInput" aria-pressed="false" aria-label="Show password">
+                                <svg data-eye-show class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                                <svg data-eye-hide class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden>
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div>
+                        <label for="newPasswordInput" class="cv-label">New Password (12+ chars, upper/lower/digit/symbol)</label>
+                        <div class="cv-password-wrap">
+                            <input id="newPasswordInput" name="NewPassword" type="password" class="cv-input" autocomplete="new-password" minlength="12" required />
+                            <button type="button" class="cv-password-toggle" data-password-toggle="newPasswordInput" aria-pressed="false" aria-label="Show password">
+                                <svg data-eye-show class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                </svg>
+                                <svg data-eye-hide class="cv-btn-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" hidden>
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" class="cv-btn cv-btn-primary">Update Password</button>
+                </form>
+            </div>
+        }
+    </div>
+}

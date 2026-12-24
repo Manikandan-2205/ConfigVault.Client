@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] &mdash; Scantron ConfigVault</title>
+    <link rel="stylesheet" href="~/css/app.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="min-h-screen bg-gradient-to-br from-brand-900 via-[#0b2a4d] to-brand-700">
+    <main class="flex min-h-screen items-center justify-center p-6">
+        <div class="w-full max-w-md rounded-2xl border border-brand-200/20 bg-white p-8 shadow-2xl">
+            <div class="mb-6 flex items-center gap-3 border-b border-line pb-5">
+                <div class="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-base font-extrabold text-white shadow-sm">
+                    S
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-brand-900">SCANTRON &middot; ConfigVault</h1>
+                    <p class="text-xs text-slate-500">Encrypted On-Prem Configuration Server</p>
+                </div>
+            </div>
+            <partial name="_Alerts" />
+            @RenderBody()
+        </div>
+    </main>
+    <script src="~/js/theme.js" asp-append-version="true"></script>
+</body>
+</html>

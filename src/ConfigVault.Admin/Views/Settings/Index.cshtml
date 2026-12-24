@@ -1,0 +1,374 @@
+@using System.Text.Json
+@model SettingsIndexViewModel
+@{
+    ViewData["Title"] = "Settings";
+    var hasFilters = Model.FilterAppId.HasValue || Model.FilterEnvId.HasValue || !string.IsNullOrWhiteSpace(Model.FilterSearch) || Model.IncludeInactive;
+}
+
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold tracking-tight text-brand-900">Settings</h1>
+        <p class="mt-1 text-sm text-slate-500">Values are encrypted per key with AES-256-GCM across Dev, Test, and Prod. Reveals are audited.</p>
+    </div>
+    <button type="button" class="cv-btn cv-btn-primary" data-modal-open="createSettingDrawer">+ New Setting</button>
+</div>
+
+<div class="cv-card mb-5">
+    <form asp-action="Index" method="get" class="flex flex-wrap items-end gap-3">
+        <div class="min-w-[200px]">
+            <label for="filterApplicationId" class="cv-label">Application</label>
+            <select id="filterApplicationId" name="applicationId" class="cv-select cv-select2">
+                <option value="">All Applications</option>
+                @foreach (var a in Model.Applications)
+                {
+                    <option value="@a.ApplicationId" selected="@(Model.FilterAppId == a.ApplicationId)">@a.Code</option>
+                }
+            </select>
+        </div>
+        <div class="min-w-[160px]">
+            <label for="filterEnvironmentId" class="cv-label">Environment</label>
+            <select id="filterEnvironmentId" name="environmentId" class="cv-select cv-select2">
+                <option value="">All Environments</option>
+                @foreach (var e in Model.Environments)
+                {
+                    <option value="@e.EnvironmentId" selected="@(Model.FilterEnvId == e.EnvironmentId)">@e.Name</option>
+                }
+            </select>
+        </div>
+        <div class="min-w-[200px] flex-1">
+            <label for="filterSearchKey" class="cv-label">Search Key</label>
+            <input id="filterSearchKey" name="search" value="@Model.FilterSearch" class="cv-input" placeholder="e.g. ConnectionStrings:" />
+        </div>
+        <label for="filterIncludeInactive" class="mb-2 flex items-center gap-2 text-sm text-slate-700">
+            <input id="filterIncludeInactive" type="checkbox" name="includeInactive" value="true" class="cv-checkbox" checked="@Model.IncludeInactive" />
+            <span>Show inactive</span>
+        </label>
+        <div class="flex gap-2">
+            <button type="submit" class="cv-btn cv-btn-primary">Filter</button>
+            @if (hasFilters)
+            {
+                <a asp-action="Index" class="cv-btn cv-btn-secondary">Clear</a>
+            }
+        </div>
+    </form>
+</div>
+
+<div class="cv-card">
+    @if (Model.Settings.Count == 0)
+    {
+        <div class="cv-empty-state">
+            <div class="cv-empty-state-title">No settings matched the current filter</div>
+            <div class="cv-empty-state-desc">Adjust your application, environment, or search filters, or create a new setting.</div>
+        </div>
+    }
+    else
+    {
+        <div class="cv-table-wrap">
+            <table class="cv-table cv-datatable" data-order-col="2" data-order-dir="asc">
+                <thead>
+                    <tr>
+                        <th>App</th>
+                        <th>Env</th>
+                        <th>Key Name</th>
+                        <th>Value</th>
+                        <th>Type</th>
+                        <th>Flags</th>
+                        <th>Ver</th>
+                        <th data-orderable="false">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model.Settings)
+                    {
+                        var editPayload = JsonSerializer.Serialize(new
+                        {
+                            id = s.SettingId,
+                            keyName = s.KeyName,
+                            description = s.Description ?? "",
+                            valueType = s.ValueType,
+                            isSecret = s.IsSecret,
+                            isClientVisible = s.IsClientVisible,
+                            isActive = s.IsActive
+                        });
+                        <tr>
+                            <td class="font-mono text-xs font-semibold text-brand-900">@s.ApplicationCode</td>
+                            <td><span class="cv-badge cv-badge-neutral">@s.EnvironmentName</span></td>
+                            <td>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-mono text-xs font-semibold text-slate-900">@s.KeyName</span>
+                                    <button type="button" class="cv-btn cv-btn-sm cv-btn-secondary" data-copy-value="@s.KeyName" title="Copy key name" aria-label="Copy key name @s.KeyName">Copy</button>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(s.Description))
+                                {
+                                    <div class="text-xs text-slate-500">@s.Description</div>
+                                }
+                            </td>
+                            <td class="font-mono text-xs text-slate-400">@s.DisplayValue</td>
+                            <td>@s.ValueType</td>
+                            <td>
+                                <div class="flex flex-wrap gap-1">
+                                    @if (s.IsSecret) { <span class="cv-badge cv-badge-warning">Secret</span> }
+                                    @if (s.IsClientVisible) { <span class="cv-badge cv-badge-info">Client Visible</span> }
+                                    @if (!s.IsActive) { <span class="cv-badge cv-badge-danger">Inactive</span> }
+                                </div>
+                            </td>
+                            <td><span class="cv-badge cv-badge-neutral">v@s.CurrentVersion</span></td>
+                            <td>
+                                <div class="flex flex-wrap gap-1.5">
+                                    <form asp-action="Reveal" method="post">
+                                        <input type="hidden" name="id" value="@s.SettingId" />
+                                        <input type="hidden" name="filterAppId" value="@Model.FilterAppId" />
+                                        <input type="hidden" name="filterEnvId" value="@Model.FilterEnvId" />
+                                        <input type="hidden" name="filterSearch" value="@Model.FilterSearch" />
+                                        <input type="hidden" name="includeInactive" value="@Model.IncludeInactive" />
+                                        <button type="submit" class="cv-btn cv-btn-sm cv-btn-secondary">Reveal</button>
+                                    </form>
+                                    <button type="button" class="cv-btn cv-btn-sm cv-btn-secondary" data-modal-open="editSettingDrawer" data-populate="@editPayload">Edit</button>
+                                    <a asp-action="Index"
+                                       asp-route-applicationId="@Model.FilterAppId"
+                                       asp-route-environmentId="@Model.FilterEnvId"
+                                       asp-route-search="@Model.FilterSearch"
+                                       asp-route-includeInactive="@Model.IncludeInactive"
+                                       asp-route-historyId="@s.SettingId"
+                                       class="cv-btn cv-btn-sm cv-btn-secondary">History</a>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<!-- Create Setting Drawer -->
+<div id="createSettingDrawer" class="cv-drawer-backdrop" hidden>
+    <div class="cv-drawer" aria-labelledby="createSettingDrawerTitle">
+        <div class="cv-drawer-header">
+            <h2 id="createSettingDrawerTitle" class="cv-drawer-title">Create Setting</h2>
+            <button type="button" class="cv-drawer-close" data-modal-close aria-label="Close">&times;</button>
+        </div>
+        <form asp-action="Create" method="post" class="flex flex-1 flex-col overflow-hidden">
+            @if (Model.FilterAppId.HasValue) { <input type="hidden" name="filterAppId" value="@Model.FilterAppId.Value" /> }
+            @if (Model.FilterEnvId.HasValue) { <input type="hidden" name="filterEnvId" value="@Model.FilterEnvId.Value" /> }
+            @if (!string.IsNullOrEmpty(Model.FilterSearch)) { <input type="hidden" name="filterSearch" value="@Model.FilterSearch" /> }
+            <input type="hidden" name="includeInactive" value="@Model.IncludeInactive" />
+            <div class="cv-drawer-body space-y-4">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="createSettingApp" class="cv-label">Application</label>
+                        <select id="createSettingApp" name="ApplicationId" class="cv-select cv-select2" required>
+                            @foreach (var a in Model.Applications)
+                            {
+                                <option value="@a.ApplicationId" selected="@(Model.FilterAppId == a.ApplicationId)">@a.Code</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label for="createSettingEnv" class="cv-label">Environment</label>
+                        <select id="createSettingEnv" name="EnvironmentId" class="cv-select cv-select2" required>
+                            @foreach (var e in Model.Environments)
+                            {
+                                <option value="@e.EnvironmentId" selected="@(Model.FilterEnvId == e.EnvironmentId)">@e.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label for="createSettingKeyName" class="cv-label">Key Name</label>
+                    <input id="createSettingKeyName" name="KeyName" class="cv-input font-mono" placeholder="e.g. ConnectionStrings:Main" maxlength="200" required />
+                </div>
+                <div>
+                    <label for="createSettingValue" class="cv-label">Value</label>
+                    <textarea id="createSettingValue" name="Value" rows="4" class="cv-textarea" placeholder="Enter value to encrypt" required></textarea>
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="createSettingType" class="cv-label">Value Type</label>
+                        <select id="createSettingType" name="ValueType" class="cv-select cv-select2">
+                            <option value="string">string</option>
+                            <option value="secret">secret</option>
+                            <option value="url">url</option>
+                            <option value="int">int</option>
+                            <option value="bool">bool</option>
+                            <option value="json">json</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="createSettingChangeNote" class="cv-label">Change Note</label>
+                        <input id="createSettingChangeNote" name="ChangeNote" class="cv-input" placeholder="Initial value" maxlength="300" />
+                    </div>
+                </div>
+                <div>
+                    <label for="createSettingDesc" class="cv-label">Description</label>
+                    <input id="createSettingDesc" name="Description" class="cv-input" maxlength="500" />
+                </div>
+                <div class="flex flex-wrap gap-5 pt-1">
+                    <label for="createSettingIsSecret" class="flex items-center gap-2 text-sm text-slate-700">
+                        <input id="createSettingIsSecret" type="checkbox" name="IsSecret" value="true" class="cv-checkbox" checked />
+                        <span>Secret (masked)</span>
+                    </label>
+                    <label for="createSettingIsClientVisible" class="flex items-center gap-2 text-sm text-slate-700">
+                        <input id="createSettingIsClientVisible" type="checkbox" name="IsClientVisible" value="true" class="cv-checkbox" />
+                        <span>Client Visible (desktop PCs)</span>
+                    </label>
+                </div>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="cv-btn cv-btn-primary">Save Encrypted</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Edit Setting Drawer -->
+<div id="editSettingDrawer" class="cv-drawer-backdrop" hidden>
+    <div class="cv-drawer" aria-labelledby="editSettingDrawerTitle">
+        <div class="cv-drawer-header">
+            <h2 id="editSettingDrawerTitle" class="cv-drawer-title">Edit Setting</h2>
+            <button type="button" class="cv-drawer-close" data-modal-close aria-label="Close">&times;</button>
+        </div>
+        <form asp-action="Edit" method="post" class="flex flex-1 flex-col overflow-hidden">
+            <div class="cv-drawer-body space-y-4">
+                <input type="hidden" name="Id" data-field="id" />
+                @if (Model.FilterAppId.HasValue) { <input type="hidden" name="FilterAppId" value="@Model.FilterAppId.Value" /> }
+                @if (Model.FilterEnvId.HasValue) { <input type="hidden" name="FilterEnvId" value="@Model.FilterEnvId.Value" /> }
+                @if (!string.IsNullOrEmpty(Model.FilterSearch)) { <input type="hidden" name="FilterSearch" value="@Model.FilterSearch" /> }
+                <input type="hidden" name="IncludeInactive" value="@Model.IncludeInactive" />
+                <div>
+                    <label for="editSettingKeyName" class="cv-label">Key Name</label>
+                    <input id="editSettingKeyName" class="cv-input font-mono" data-field="keyName" disabled />
+                </div>
+                <div>
+                    <label for="editSettingValue" class="cv-label">New Value (leave blank to keep current value)</label>
+                    <textarea id="editSettingValue" name="Value" rows="4" class="cv-textarea" placeholder="Leave blank to update metadata only"></textarea>
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="editSettingType" class="cv-label">Value Type</label>
+                        <select id="editSettingType" name="ValueType" class="cv-select cv-select2" data-field="valueType">
+                            <option value="string">string</option>
+                            <option value="secret">secret</option>
+                            <option value="url">url</option>
+                            <option value="int">int</option>
+                            <option value="bool">bool</option>
+                            <option value="json">json</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="editSettingChangeNote" class="cv-label">Change Note</label>
+                        <input id="editSettingChangeNote" name="ChangeNote" class="cv-input" placeholder="Reason for change" maxlength="300" />
+                    </div>
+                </div>
+                <div>
+                    <label for="editSettingDesc" class="cv-label">Description</label>
+                    <input id="editSettingDesc" name="Description" class="cv-input" data-field="description" maxlength="500" />
+                </div>
+                <div class="flex flex-wrap gap-5 pt-1">
+                    <label for="editSettingIsSecret" class="flex items-center gap-2 text-sm text-slate-700">
+                        <input id="editSettingIsSecret" type="checkbox" name="IsSecret" value="true" class="cv-checkbox" data-field="isSecret" />
+                        <span>Secret</span>
+                    </label>
+                    <label for="editSettingIsClientVisible" class="flex items-center gap-2 text-sm text-slate-700">
+                        <input id="editSettingIsClientVisible" type="checkbox" name="IsClientVisible" value="true" class="cv-checkbox" data-field="isClientVisible" />
+                        <span>Client Visible</span>
+                    </label>
+                    <label for="editSettingIsActive" class="flex items-center gap-2 text-sm text-slate-700">
+                        <input id="editSettingIsActive" type="checkbox" name="IsActive" value="true" class="cv-checkbox" data-field="isActive" />
+                        <span>Active</span>
+                    </label>
+                </div>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-modal-close>Cancel</button>
+                <button type="submit" class="cv-btn cv-btn-primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Audited Reveal Drawer -->
+@if (Model.Revealed is not null)
+{
+    <div class="cv-drawer-backdrop">
+        <div class="cv-drawer" role="dialog" aria-modal="true" aria-labelledby="revealedDrawerTitle">
+            <div class="cv-drawer-header">
+                <h2 id="revealedDrawerTitle" class="cv-drawer-title">Revealed Value (Audited)</h2>
+                <a asp-action="Index" asp-route-applicationId="@Model.FilterAppId" asp-route-environmentId="@Model.FilterEnvId"
+                   asp-route-search="@Model.FilterSearch" asp-route-includeInactive="@Model.IncludeInactive"
+                   class="cv-drawer-close" aria-label="Close">&times;</a>
+            </div>
+            <div class="cv-drawer-body">
+                <p class="text-xs text-slate-500">Key: <span class="font-mono font-semibold text-slate-900">@Model.Revealed.KeyName</span> &middot; Version v@Model.Revealed.Version</p>
+                <div id="revealedSecret" class="cv-secret-box">@Model.Revealed.Value</div>
+                <div class="cv-alert cv-alert-warning mt-3">This reveal event has been permanently recorded in the audit log.</div>
+            </div>
+            <div class="cv-drawer-footer">
+                <button type="button" class="cv-btn cv-btn-secondary" data-copy-target="revealedSecret">Copy</button>
+                <a asp-action="Index" asp-route-applicationId="@Model.FilterAppId" asp-route-environmentId="@Model.FilterEnvId"
+                   asp-route-search="@Model.FilterSearch" asp-route-includeInactive="@Model.IncludeInactive"
+                   class="cv-btn cv-btn-primary">Close &amp; Hide</a>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Version History Drawer -->
+@if (Model.HistoryTarget is not null)
+{
+    <div class="cv-drawer-backdrop">
+        <div class="cv-drawer cv-drawer-lg" role="dialog" aria-modal="true" aria-labelledby="historyDrawerTitle">
+            <div class="cv-drawer-header">
+                <h2 id="historyDrawerTitle" class="cv-drawer-title">Version History &mdash; <span class="font-mono text-sm">@Model.HistoryTarget.KeyName</span></h2>
+                <a asp-action="Index" asp-route-applicationId="@Model.FilterAppId" asp-route-environmentId="@Model.FilterEnvId"
+                   asp-route-search="@Model.FilterSearch" asp-route-includeInactive="@Model.IncludeInactive"
+                   class="cv-drawer-close" aria-label="Close">&times;</a>
+            </div>
+            <div class="cv-drawer-body">
+                <div class="cv-table-wrap">
+                    <table class="cv-table">
+                        <thead><tr><th>Version</th><th>Change Note</th><th>Changed By</th><th>Date (UTC)</th><th>Action</th></tr></thead>
+                        <tbody>
+                            @foreach (var h in Model.History)
+                            {
+                                <tr>
+                                    <td><span class="cv-badge @(h.Version == Model.HistoryTarget.CurrentVersion ? "cv-badge-success" : "cv-badge-neutral")">v@h.Version</span></td>
+                                    <td>@(h.ChangeNote ?? "-")</td>
+                                    <td>@h.CreatedByUserName</td>
+                                    <td class="whitespace-nowrap font-mono text-xs text-slate-500">@h.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                    <td>
+                                        @if (h.Version != Model.HistoryTarget.CurrentVersion)
+                                        {
+                                            <form asp-action="Rollback" method="post"
+                                                  data-confirm="Roll back @Model.HistoryTarget.KeyName to v@h.Version? A new version will be created."
+                                                  data-confirm-title="Rollback Setting"
+                                                  data-confirm-action="Rollback">
+                                                <input type="hidden" name="id" value="@Model.HistoryTarget.SettingId" />
+                                                <input type="hidden" name="targetVersion" value="@h.Version" />
+                                                <input type="hidden" name="filterAppId" value="@Model.FilterAppId" />
+                                                <input type="hidden" name="filterEnvId" value="@Model.FilterEnvId" />
+                                                <input type="hidden" name="filterSearch" value="@Model.FilterSearch" />
+                                                <input type="hidden" name="includeInactive" value="@Model.IncludeInactive" />
+                                                <button type="submit" class="cv-btn cv-btn-sm cv-btn-secondary">Rollback Here</button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-xs font-medium text-emerald-700">Current</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="cv-drawer-footer">
+                <a asp-action="Index" asp-route-applicationId="@Model.FilterAppId" asp-route-environmentId="@Model.FilterEnvId"
+                   asp-route-search="@Model.FilterSearch" asp-route-includeInactive="@Model.IncludeInactive"
+                   class="cv-btn cv-btn-secondary">Close</a>
+            </div>
+        </div>
+    </div>
+}

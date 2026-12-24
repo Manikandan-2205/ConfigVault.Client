@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.log
+*.pfx
+*.key
+*.pem
+TestResults/
+secrets.json
+appsettings.Local.json
+logs/
+

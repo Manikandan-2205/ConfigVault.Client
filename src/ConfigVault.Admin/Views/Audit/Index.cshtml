@@ -1,0 +1,123 @@
+@model AuditIndexViewModel
+@{
+    ViewData["Title"] = "Audit Logs";
+    var hasFilters = !string.IsNullOrWhiteSpace(Model.Actor) || !string.IsNullOrWhiteSpace(Model.ActionName) || Model.ApplicationId.HasValue || Model.Success.HasValue;
+}
+
+<div class="mb-6">
+    <h1 class="text-2xl font-bold tracking-tight text-brand-900">Audit Logs</h1>
+    <p class="mt-1 text-sm text-slate-500">Append-only security record of logins, reads, reveals, and changes. Secrets are never logged.</p>
+</div>
+
+<div class="cv-card mb-5">
+    <form asp-action="Index" method="get" class="flex flex-wrap items-end gap-3">
+        <div class="min-w-[160px]">
+            <label for="auditActor" class="cv-label">Actor</label>
+            <input id="auditActor" name="actor" value="@Model.Actor" class="cv-input" placeholder="User or ClientId" />
+        </div>
+        <div class="min-w-[180px]">
+            <label for="auditAction" class="cv-label">Action</label>
+            <input id="auditAction" name="actionName" value="@Model.ActionName" class="cv-input font-mono" placeholder="SETTING_REVEALED" />
+        </div>
+        <div class="min-w-[180px]">
+            <label for="auditApp" class="cv-label">Application</label>
+            <select id="auditApp" name="applicationId" class="cv-select cv-select2">
+                <option value="">All</option>
+                @foreach (var a in Model.Applications)
+                {
+                    <option value="@a.ApplicationId" selected="@(Model.ApplicationId == a.ApplicationId)">@a.Code</option>
+                }
+            </select>
+        </div>
+        <div class="min-w-[150px]">
+            <label for="auditSuccess" class="cv-label">Outcome</label>
+            <select id="auditSuccess" name="success" class="cv-select cv-select2">
+                <option value="">All</option>
+                <option value="true" selected="@(Model.Success == true)">Success</option>
+                <option value="false" selected="@(Model.Success == false)">Denied / Failed</option>
+            </select>
+        </div>
+        <div class="w-28">
+            <label for="auditPageSize" class="cv-label">Rows</label>
+            <select id="auditPageSize" name="pageSize" class="cv-select">
+                <option value="25" selected="@(Model.PageSize == 25)">25</option>
+                <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                <option value="100" selected="@(Model.PageSize == 100)">100</option>
+            </select>
+        </div>
+        <div class="flex gap-2">
+            <button type="submit" class="cv-btn cv-btn-primary">Search</button>
+            @if (hasFilters)
+            {
+                <a asp-action="Index" class="cv-btn cv-btn-secondary">Clear</a>
+            }
+        </div>
+    </form>
+</div>
+
+<div class="cv-card">
+    @if (Model.Logs is null || Model.Logs.Items.Count == 0)
+    {
+        <div class="cv-empty-state">
+            <div class="cv-empty-state-title">No audit records found</div>
+            <div class="cv-empty-state-desc">Try broadening your actor, action, or outcome search criteria.</div>
+        </div>
+    }
+    else
+    {
+        <div class="cv-table-wrap">
+            <table class="cv-table cv-datatable" data-order-col="0" data-order-dir="desc" data-paging="false" data-info="false">
+                <thead>
+                    <tr>
+                        <th>Time (UTC)</th>
+                        <th>Actor</th>
+                        <th>Action</th>
+                        <th>App / Env</th>
+                        <th>Target</th>
+                        <th>Details</th>
+                        <th>IP</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Model.Logs.Items)
+                    {
+                        <tr>
+                            <td class="whitespace-nowrap font-mono text-xs text-slate-500">@a.OccurredAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                            <td><span class="cv-badge cv-badge-neutral mr-1">@a.ActorType</span>@a.ActorName</td>
+                            <td class="font-mono text-xs">@a.Action</td>
+                            <td>@(a.ApplicationCode ?? "-") / @(a.EnvironmentName ?? "-")</td>
+                            <td class="font-mono text-xs">@(a.Target ?? "-")</td>
+                            <td class="text-xs text-slate-500">@(a.Details ?? "-")</td>
+                            <td class="font-mono text-xs text-slate-500">@(a.IpAddress ?? "-")</td>
+                            <td><span class="cv-badge @(a.Success ? "cv-badge-success" : "cv-badge-danger")">@(a.Success ? "OK" : "Denied")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-slate-500">
+            <span>Page @Model.Logs.Page of @Math.Max(1, Model.Logs.TotalPages) (@Model.Logs.TotalCount total records)</span>
+            @if (Model.Logs.TotalPages > 1)
+            {
+                <div class="flex gap-1.5">
+                    @if (Model.Logs.HasPrevious)
+                    {
+                        <a asp-action="Index" asp-route-actor="@Model.Actor" asp-route-actionName="@Model.ActionName"
+                           asp-route-applicationId="@Model.ApplicationId" asp-route-success="@Model.Success"
+                           asp-route-pageSize="@Model.PageSize" asp-route-page="@(Model.Logs.Page - 1)"
+                           class="cv-btn cv-btn-sm cv-btn-secondary">Previous Page</a>
+                    }
+                    @if (Model.Logs.HasNext)
+                    {
+                        <a asp-action="Index" asp-route-actor="@Model.Actor" asp-route-actionName="@Model.ActionName"
+                           asp-route-applicationId="@Model.ApplicationId" asp-route-success="@Model.Success"
+                           asp-route-pageSize="@Model.PageSize" asp-route-page="@(Model.Logs.Page + 1)"
+                           class="cv-btn cv-btn-sm cv-btn-secondary">Next Page</a>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>

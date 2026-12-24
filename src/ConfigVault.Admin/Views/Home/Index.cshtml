@@ -1,0 +1,100 @@
+@model DashboardSummaryDto?
+@{
+    ViewData["Title"] = "Dashboard";
+    var isSysAdmin = User.HasClaim(AdminClaimTypes.IsSystemAdmin, "true");
+}
+
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <h1 class="text-2xl font-bold tracking-tight text-brand-900">Dashboard</h1>
+        <p class="mt-1 text-sm text-slate-500">Security posture and configuration overview across Dev, Test, and Prod.</p>
+    </div>
+    <a asp-controller="Home" asp-action="Index" class="cv-btn cv-btn-secondary">Refresh</a>
+</div>
+
+@if (Model is not null)
+{
+    <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div class="cv-stat-card">
+            <div class="cv-stat-label">Applications</div>
+            <div class="cv-stat-value">@Model.ApplicationCount</div>
+        </div>
+        <div class="cv-stat-card">
+            <div class="cv-stat-label">Active Settings</div>
+            <div class="cv-stat-value">@Model.ActiveSettingCount</div>
+        </div>
+        @if (isSysAdmin)
+        {
+            <div class="cv-stat-card">
+                <div class="cv-stat-label">API Clients</div>
+                <div class="cv-stat-value">@Model.ActiveApiClientCount</div>
+            </div>
+            <div class="cv-stat-card">
+                <div class="cv-stat-label">Active Users</div>
+                <div class="cv-stat-value">@Model.ActiveUserCount</div>
+            </div>
+            <div class="cv-stat-card">
+                <div class="cv-stat-label">Groups</div>
+                <div class="cv-stat-value">@Model.ActiveGroupCount</div>
+            </div>
+            <div class="cv-stat-card @(Model.FailedEventsLast24Hours > 0 ? "border-t-red-600 bg-red-50/40" : "")">
+                <div class="cv-stat-label">Failed (24h)</div>
+                <div class="cv-stat-value @(Model.FailedEventsLast24Hours > 0 ? "text-red-600" : "")">@Model.FailedEventsLast24Hours</div>
+            </div>
+        }
+    </div>
+
+    @if (isSysAdmin)
+    {
+        <div class="cv-card">
+            <div class="cv-card-header">
+                <h2 class="cv-card-title">Recent Audit Events</h2>
+                <a asp-controller="Audit" asp-action="Index" class="cv-btn cv-btn-sm cv-btn-secondary">View All</a>
+            </div>
+            @if (Model.RecentAudits.Count == 0)
+            {
+                <div class="cv-empty-state">
+                    <div class="cv-empty-state-title">No audit events recorded yet</div>
+                    <div class="cv-empty-state-desc">Logins, secret reveals, and configuration updates appear here.</div>
+                </div>
+            }
+            else
+            {
+                <div class="cv-table-wrap">
+                    <table class="cv-table cv-datatable" data-order-col="0" data-order-dir="desc" data-page-length="10">
+                        <thead>
+                            <tr>
+                                <th>Time (UTC)</th>
+                                <th>Actor</th>
+                                <th>Action</th>
+                                <th>App / Env</th>
+                                <th>Target</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var a in Model.RecentAudits)
+                            {
+                                <tr>
+                                    <td class="whitespace-nowrap font-mono text-xs text-slate-500">@a.OccurredAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                    <td><span class="cv-badge cv-badge-neutral mr-1">@a.ActorType</span>@a.ActorName</td>
+                                    <td class="font-mono text-xs">@a.Action</td>
+                                    <td>@(a.ApplicationCode ?? "-") / @(a.EnvironmentName ?? "-")</td>
+                                    <td class="font-mono text-xs">@(a.Target ?? "-")</td>
+                                    <td><span class="cv-badge @(a.Success ? "cv-badge-success" : "cv-badge-danger")">@(a.Success ? "OK" : "Denied")</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+}
+else
+{
+    <div class="cv-card cv-empty-state">
+        <div class="cv-empty-state-title">Dashboard data is unavailable</div>
+        <div class="cv-empty-state-desc">Verify that ConfigVault.Api is running and try refreshing.</div>
+    </div>
+}
